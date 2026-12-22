@@ -31,6 +31,7 @@ const ICONOS = {
   check: '<path d="m5.5 12.5 4 4L18.5 7.5"/>',
   opciones: '<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>',
   derecha: '<path d="m9 18 6-6-6-6"/>',
+  manija: '<path d="M5 8h14M5 12h14M5 16h14"/>',
   papelera: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>',
 };
 function svg(nombre) {
@@ -300,7 +301,7 @@ function render() {
   renderEstado();
   if ($('#vista-resumen').classList.contains('activa')) renderResumen();
   // Mientras se edita un ítem no se redibuja: una sincronización en segundo plano cerraría la edición
-  if ($('#vista-listas').classList.contains('activa') && !itemEditando) renderListas();
+  if ($('#vista-listas').classList.contains('activa') && !itemEditando && !arrastrando) renderListas();
 }
 
 /** Punto de estado: verde al día, ámbar con pendientes, rojo si falta configurar. Al tocarlo explica el detalle. */
@@ -537,6 +538,8 @@ function borrar() {
 let listaAbierta = null;          // id de la lista que se está viendo (o null = índice)
 let itemEditando = null;          // id del ítem en edición (frena los redibujos automáticos)
 let listasNoDisponibles = false;  // el script de Google todavía no tiene las listas
+let editandoListas = false;       // modo Editar del índice: borrar y mover listas
+let arrastrando = false;          // hay una fila agarrada de la manija (frena los redibujos automáticos)
 
 async function cargarListas() {
   try {
@@ -594,18 +597,42 @@ function renderListas() {
 
   if (!listaAbierta) {
     $('#titulo').textContent = 'Listas';
+    if (!d.listas.length) editandoListas = false;
+    const btnEditar = $('#listas-editar');
+    btnEditar.hidden = !d.listas.length;
+    btnEditar.textContent = editandoListas ? 'Listo' : 'Editar';
+    btnEditar.classList.toggle('fuerte', editandoListas);
+    $('#form-nueva-lista').hidden = editandoListas;
     const ul = $('#listas-ul');
     ul.replaceChildren();
+    ul.classList.toggle('editando', editandoListas);
     if (!d.listas.length) ul.append(el('li', { className: 'vacio' }, 'Todavía no tenés listas. Creá la primera acá abajo.'));
+    const filas = [];
     for (const l of d.listas) {
       const its = d.items.filter(i => i.lista === l.id);
       const pend = its.filter(i => !i.hecho).length;
       const detalle = !its.length ? 'Vacía' : pend ? `${pend} pendiente${pend > 1 ? 's' : ''}` : 'Todo tachado';
-      const b = el('button', { type: 'button', className: 'lista-card' + (its.length && !pend ? ' completa' : '') },
-        el('span', { className: 'info' }, el('span', { className: 'nombre' }, l.nombre), el('span', { className: 'detalle' }, detalle)),
-        svg('derecha'));
-      b.addEventListener('click', () => abrirLista(l.id));
-      ul.append(el('li', {}, b));
+      const info = el('span', { className: 'info' }, el('span', { className: 'nombre' }, l.nombre), el('span', { className: 'detalle' }, detalle));
+      const clase = 'lista-card' + (its.length && !pend ? ' completa' : '');
+      const li = el('li', { className: 'lista-fila' });
+      if (editandoListas) {
+        const del = el('button', { type: 'button', className: 'icon-btn peligro lista-borrar' }, svg('papelera'));
+        del.setAttribute('aria-label', `Borrar la lista ${l.nombre}`);
+        del.addEventListener('click', () => borrarLista(l));
+        const card = el('div', { className: clase + ' editable' }, del, info);
+        if (d.listas.length > 1) {
+          const man = manija(`Mover ${l.nombre}`);
+          card.append(man);
+          filas.push(li);
+          arrastrable(man, li, filas, (a, b) => guardarOrden(reordenar(d.listas, a, b), 'lista'));
+        }
+        li.append(card);
+      } else {
+        const b = el('button', { type: 'button', className: clase }, info, svg('derecha'));
+        b.addEventListener('click', () => abrirLista(l.id));
+        li.append(b);
+      }
+      ul.append(li);
     }
     return;
   }
@@ -616,7 +643,19 @@ function renderListas() {
   const ul = $('#items-ul');
   ul.replaceChildren();
   if (!its.length) ul.append(el('li', { className: 'vacio' }, 'Lista vacía. Agregá el primer ítem arriba.'));
-  for (const it of its) ul.append(filaItem(it));
+  // Solo los pendientes se mueven; los tachados quedan abajo
+  const pendientes = its.filter(i => !i.hecho);
+  const filas = [];
+  for (const it of its) {
+    const li = filaItem(it);
+    if (!it.hecho && pendientes.length > 1) {
+      const man = manija(`Mover ${it.texto}`);
+      li.append(man);
+      filas.push(li);
+      arrastrable(man, li, filas, (a, b) => guardarOrden(reordenar(pendientes, a, b), 'item'));
+    }
+    ul.append(li);
+  }
   const hechos = its.filter(i => i.hecho).length;
   $('#items-resumen').textContent = its.length ? `${its.length - hechos} pendiente${its.length - hechos === 1 ? '' : 's'} · ${hechos} tachado${hechos === 1 ? '' : 's'}` : '';
 }
@@ -665,6 +704,130 @@ function editarItem(li, it) {
   li.classList.add('editando');
   inp.focus();
   inp.setSelectionRange(inp.value.length, inp.value.length);
+}
+
+// ---------- Ordenar arrastrando ----------
+function manija(etiqueta) {
+  const b = el('button', { type: 'button', className: 'manija' }, svg('manija'));
+  b.setAttribute('aria-label', etiqueta + ' (flechas arriba y abajo)');
+  return b;
+}
+
+/**
+ * Arrastre con el dedo desde la manija (eventos pointer: el arrastrar y soltar del navegador no anda con el dedo en iOS).
+ * filas: los <li> que se pueden mover, en orden. alSoltar(desde, hasta) recibe las posiciones dentro de filas.
+ */
+function arrastrable(man, li, filas, alSoltar) {
+  man.addEventListener('keydown', e => {
+    const desde = filas.indexOf(li);
+    const hasta = e.key === 'ArrowUp' ? desde - 1 : e.key === 'ArrowDown' ? desde + 1 : -1;
+    if (hasta < 0 || hasta >= filas.length) return;
+    e.preventDefault();
+    const lista = li.parentElement;
+    alSoltar(desde, hasta);
+    // Después de redibujar, el foco vuelve a la manija del mismo elemento
+    const etiqueta = man.getAttribute('aria-label');
+    const nueva = lista && [...lista.querySelectorAll('.manija')].find(m => m.getAttribute('aria-label') === etiqueta);
+    if (nueva) nueva.focus();
+  });
+
+  man.addEventListener('pointerdown', e => {
+    if (e.button > 0 || arrastrando || itemEditando) return;
+    e.preventDefault();
+    const desde = filas.indexOf(li);
+    const rects = filas.map(f => f.getBoundingClientRect());
+    const tops = rects.map(r => r.top + scrollY);
+    const centros = rects.map((r, k) => tops[k] + r.height / 2);
+    const alto = rects[desde].height;
+    const separacion = filas.length > 1 ? tops[1] - tops[0] - rects[0].height : 0;
+    const paso = alto + separacion;
+    const ultimo = filas.length - 1;
+    const minDy = tops[0] - tops[desde];
+    const maxDy = tops[ultimo] + rects[ultimo].height - alto - tops[desde];
+    const y0 = e.clientY + scrollY;
+    let clientY = e.clientY, hasta = desde, raf = 0, terminado = false;
+
+    arrastrando = true;
+    li.classList.add('arrastrando');
+    document.body.classList.add('con-arrastre');
+    try { man.setPointerCapture(e.pointerId); } catch {}
+
+    const cuadro = () => {
+      // Cerca de los bordes, la pantalla se desplaza sola
+      if (clientY < 110) scrollBy(0, -8);
+      else if (clientY > innerHeight - 160) scrollBy(0, 8);
+      const dy = Math.max(minDy, Math.min(maxDy, clientY + scrollY - y0));
+      li.style.transform = `translateY(${dy}px)`;
+      const c = centros[desde] + dy;
+      hasta = centros.reduce((n, cy, k) => n + (k !== desde && cy < c ? 1 : 0), 0);
+      filas.forEach((f, k) => {
+        if (k === desde) return;
+        const s = k > desde && k <= hasta ? -paso : k < desde && k >= hasta ? paso : 0;
+        f.style.transform = s ? `translateY(${s}px)` : '';
+      });
+      raf = requestAnimationFrame(cuadro);
+    };
+    const mover = ev => { clientY = ev.clientY; };
+    const soltar = () => {
+      if (terminado) return;
+      terminado = true;
+      cancelAnimationFrame(raf);
+      man.removeEventListener('pointermove', mover);
+      man.removeEventListener('pointerup', soltar);
+      man.removeEventListener('pointercancel', soltar);
+      document.body.classList.remove('con-arrastre');
+      li.classList.remove('arrastrando');
+      filas.forEach(f => { f.style.transform = ''; });
+      arrastrando = false;
+      if (hasta !== desde) alSoltar(desde, hasta);
+    };
+    man.addEventListener('pointermove', mover);
+    man.addEventListener('pointerup', soltar);
+    man.addEventListener('pointercancel', soltar);
+    raf = requestAnimationFrame(cuadro);
+  });
+}
+
+/**
+ * Nuevo orden al mover arr[desde] a la posición hasta. Devuelve [[elemento, orden], ...] con lo que cambia:
+ * normalmente solo el movido (queda a mitad de camino entre sus vecinos). Si ya no entra un número
+ * entre los dos (o hay órdenes repetidos), renumera todo el grupo.
+ */
+function reordenar(arr, desde, hasta) {
+  const movido = arr[desde];
+  const nuevo = arr.filter((_, k) => k !== desde);
+  nuevo.splice(hasta, 0, movido);
+  const prev = nuevo[hasta - 1], next = nuevo[hasta + 1];
+  const o = prev && next ? (prev.orden + next.orden) / 2 : prev ? prev.orden + 1000 : next ? next.orden - 1000 : movido.orden;
+  if ((prev && !(o > prev.orden)) || (next && !(o < next.orden))) {
+    const base = Math.min(...arr.map(x => x.orden));
+    return nuevo.map((x, k) => [x, base + k * 1000]).filter(([x, n]) => x.orden !== n);
+  }
+  return [[movido, o]];
+}
+
+function guardarOrden(cambios, tipo) {
+  for (const [x, orden] of cambios) {
+    encolar('update', tipo === 'item' ? { ...itemLimpio(x), orden } : { id: x.id, nombre: x.nombre, orden }, tipo);
+  }
+  renderListas();
+  sincronizar();
+}
+
+/** Borra la lista con sus ítems. Lo que todavía no subió de esa lista ya no hace falta subirlo. */
+function borrarLista(lista) {
+  const n = datosListas().items.filter(i => i.lista === lista.id).length;
+  if (!confirm(`¿Borrar la lista "${lista.nombre}"${n === 1 ? ' con su ítem' : n ? ` con sus ${n} ítems` : ''}?`)) return false;
+  const cola = store.get(K.cola, []);
+  const listaNueva = cola.some(o => o.tipo === 'lista' && o.action === 'add' && o.item.id === lista.id && o.qid !== enVuelo);
+  store.set(K.cola, cola.filter(o => o.qid === enVuelo || !(
+    (o.tipo === 'item' && o.item.lista === lista.id) || (o.tipo === 'lista' && o.item.id === lista.id))));
+  if (!listaNueva) encolar('delete', { id: lista.id }, 'lista');
+  if (listaAbierta === lista.id) listaAbierta = null;
+  toast('Lista borrada');
+  renderListas();
+  sincronizar();
+  return true;
 }
 
 function abrirLista(id) {
@@ -723,19 +886,11 @@ function accionLista(action) {
   const lista = datosListas().listas.find(l => l.id === listaAbierta);
   if (!lista) return;
   if (action === 'delete') {
-    if (!confirm(`¿Borrar la lista "${lista.nombre}" con todos sus ítems?`)) return;
-    // Lo que todavía no subió de esa lista ya no hace falta subirlo
-    const cola = store.get(K.cola, []);
-    const listaNueva = cola.some(o => o.tipo === 'lista' && o.action === 'add' && o.item.id === lista.id && o.qid !== enVuelo);
-    store.set(K.cola, cola.filter(o => o.qid === enVuelo || !(
-      (o.tipo === 'item' && o.item.lista === lista.id) || (o.tipo === 'lista' && o.item.id === lista.id))));
-    if (!listaNueva) encolar('delete', { id: lista.id }, 'lista');
-    listaAbierta = null;
-    toast('Lista borrada');
-  } else {
-    encolar(action, { id: lista.id }, 'lista');
-    toast(action === 'limpiar' ? 'Tachados borrados' : 'Todo desmarcado');
+    if (borrarLista(lista)) $('#dlg-lista').close();
+    return;
   }
+  encolar(action, { id: lista.id }, 'lista');
+  toast(action === 'limpiar' ? 'Tachados borrados' : 'Todo desmarcado');
   $('#dlg-lista').close();
   renderListas();
   sincronizar();
@@ -744,6 +899,7 @@ function accionLista(action) {
 // ---------- Navegación ----------
 function mostrarVista(nombre, mantenerEdicion) {
   if (nombre !== 'cargar' && editando && !mantenerEdicion) limpiarForm();
+  editandoListas = false;
   document.querySelectorAll('.vista').forEach(v => v.classList.toggle('activa', v.id === 'vista-' + nombre));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('activa', t.dataset.vista === nombre));
   document.body.classList.toggle('en-cargar', nombre === 'cargar');
@@ -852,6 +1008,7 @@ function init() {
   $('#op-desmarcar').addEventListener('click', () => accionLista('desmarcar'));
   $('#op-limpiar').addEventListener('click', () => accionLista('limpiar'));
   $('#op-borrar-lista').addEventListener('click', () => accionLista('delete'));
+  $('#listas-editar').addEventListener('click', () => { editandoListas = !editandoListas; renderListas(); });
   $('#op-cerrar').addEventListener('click', () => $('#dlg-lista').close());
   $('#mes-ant').addEventListener('click', () => cambiarMes(-1));
   $('#mes-sig').addEventListener('click', () => cambiarMes(1));

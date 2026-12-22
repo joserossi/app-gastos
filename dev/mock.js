@@ -53,6 +53,8 @@ window.GASTOS_DEV = true;
       listas: [
         { id: 'lista-super', nombre: 'Supermercado', orden: t - 200000 },
         { id: 'lista-pend', nombre: 'Pendientes', orden: t - 190000 },
+        { id: 'lista-farm', nombre: 'Farmacia', orden: t - 180000 },
+        { id: 'lista-ferr', nombre: 'Ferretería (vieja)', orden: t - 170000 },
       ],
       items: [
         item('it-01', 'lista-super', 'Leche x2', false, 1), item('it-02', 'lista-super', 'Pan lactal', false, 2),
@@ -61,6 +63,8 @@ window.GASTOS_DEV = true;
         item('it-07', 'lista-super', 'Detergente', false, 7),
         item('it-08', 'lista-pend', 'Pagar el seguro del auto', false, 8), item('it-09', 'lista-pend', 'Llamar al plomero', false, 9),
         item('it-10', 'lista-pend', 'Renovar el DNI', true, 10),
+        item('it-11', 'lista-farm', 'Ibuprofeno', false, 11), item('it-12', 'lista-farm', 'Protector solar', false, 12),
+        item('it-13', 'lista-ferr', 'Tarugos del 8', true, 13),
       ],
     });
   }
