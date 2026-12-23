@@ -8,7 +8,24 @@ Para recuperar el código de una versión: `git checkout v1` (y `git checkout ma
 
 ---
 
-## v3 · desde el 20 de noviembre de 2026
+## v4 · desde el 22 de diciembre de 2026
+
+Ordenar y borrar listas.
+
+- Botón Editar en la pantalla de Listas: cada lista muestra una papelera para borrarla y una manija ≡ para moverla.
+- Las listas se ordenan arrastrando desde la manija, en el modo Editar.
+- Dentro de una lista, los ítems pendientes se ordenan arrastrando desde su manija ≡, siempre visible. Los tachados quedan abajo.
+- El orden se guarda en el Sheet y también funciona sin conexión.
+- El título de cada pantalla bajó un poco para separarse de la hora y la batería del iPhone.
+
+| | Cargar | Resumen |
+|---|---|---|
+| Claro | ![](v4/1-cargar-claro.png) | ![](v4/2-resumen-claro.png) |
+| Oscuro | ![](v4/1-cargar-oscuro.png) | ![](v4/2-resumen-oscuro.png) |
+
+---
+
+## v3 · 20 de noviembre al 22 de diciembre de 2026
 
 Sección Listas, para el supermercado y otros pendientes.
 
