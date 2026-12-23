@@ -1,5 +1,5 @@
 // Cambiá VERSION cada vez que subas cambios a GitHub.
-const VERSION = 'gastos-v8';
+const VERSION = 'gastos-v9';
 const ARCHIVOS = [
   './',
   './index.html',
